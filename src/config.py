@@ -31,6 +31,14 @@ LLM_MODEL = "gpt-oss-local"
 PYANNOTE_REPO = "pyannote/speaker-diarization-community-1"
 PYANNOTE_DIR = ROOT / "models" / "pyannote-community-1"
 
+# Nowy algorytm (pyannote + ECAPA + SepFormer + ASR fragmentow + wyrownanie slow).
+# Modele SepFormer i wav2vec2 pobieraja sie same przy pierwszym uzyciu (bez tokenu).
+SEPARATION_REPO = "speechbrain/sepformer-whamr16k"
+SEPARATION_DIR = ROOT / "models" / "sepformer-whamr16k"
+ALIGN_DIR = ROOT / "models" / "wav2vec2-align"
+PIPELINE_VERSION = "v2.0"   # zmiana wersji = ponowne przeliczenie wynikow
+ASR_PARALLEL = 2            # jednoczesne zapytania do wspolnego API ASR
+
 # Zapasowy ECAPA (gdy brak pyannote): im mniejszy prog, tym wiecej wykrytych mowcow
 SPEAKER_THRESHOLD = 0.70
 # Grupa glosu z mniejsza laczna iloscia mowy nie jest liczona jako osobny mowca

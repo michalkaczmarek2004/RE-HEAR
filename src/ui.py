@@ -97,9 +97,15 @@ except Exception as e:
     st.stop()
 
 segs = res["segments"]
-st.caption(f"Nagranie {res['duration']:.0f} s | ASR {res['asr_sec']} s | "
+st.caption(f"Nagranie {res['duration']:.0f} s | tryb: {res.get('mode', '-')} | "
            f"mówcy ({res['diarizer']}) {res['diarization_sec'] or 'z pamięci'} s | "
-           f"łącznie {res['total_sec']} s")
+           f"ASR {res['asr_sec']} s | łącznie {res['total_sec']} s")
+if res.get("mode", "").startswith("prosty ("):
+    st.warning("Nowy algorytm się nie powiódł - pokazuję wynik prostszej metody. " + res["mode"])
+if res.get("unit_seconds"):
+    us = res["unit_seconds"]
+    st.caption(f"Mowa jednej osoby {us.get('solo', 0)} s | dwa głosy naraz (separacja) {us.get('pair', 0)} s | "
+               f"3+ głosy naraz, nierozwiązane {us.get('unresolved', 0)} s | zapytań ASR: {res['asr_requests']}")
 
 st.subheader(f"Wykryci mówcy: {len(res['speakers'])}")
 st.dataframe(
@@ -124,6 +130,8 @@ with tab1:
     for i, s in enumerate(segs):
         if search.lower() in s["text"].lower() and who in ("wszyscy", s["speaker"]):
             flag = f" ⚠️ {s['reason']}" if s["uncertain"] else ""
+            if s.get("overlap_with"):
+                flag = f" ⟂ równocześnie z {', '.join(s['overlap_with'])}" + flag
             with st.expander(f"#{i} [{s['start']}-{s['end']} s] {s['speaker']}: {s['text']}{flag}"):
                 play(s["start"], s["end"])
 with tab2:

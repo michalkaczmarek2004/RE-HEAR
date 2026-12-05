@@ -107,6 +107,19 @@ def speaker_summary(segments, turns, names):
 
 
 def process(path):
+    """Nowy algorytm (pipeline.py), a gdy sie nie uda - prostszy podzial calego nagrania."""
+    if pyannote_available():
+        try:
+            from pipeline import process_v2
+            return process_v2(path)
+        except Exception as e:  # np. API ASR lub model niedostepny
+            res = process_simple(path)
+            res["mode"] = f"prosty (nowy algorytm nieudany: {type(e).__name__}: {e})"
+            return res
+    return process_simple(path)
+
+
+def process_simple(path):
     t0 = time.time()
     res = transcribe(path)
     duration = sf.info(str(path)).duration
@@ -129,5 +142,5 @@ def process(path):
         diarizer, diar_sec = "ECAPA", round(time.time() - t1, 1)
 
     return {"segments": segments, "speakers": speakers, "duration": duration,
-            "diarizer": diarizer, "asr_sec": res.get("processing_sec"),
+            "diarizer": diarizer, "mode": "prosty", "asr_sec": res.get("processing_sec"),
             "diarization_sec": diar_sec, "total_sec": round(time.time() - t0, 1)}

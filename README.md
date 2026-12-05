@@ -35,19 +35,29 @@ Model: pyannote speaker-diarization-community-1 (pyannoteAI / pyannote.audio), l
 
 Adresy API sa tymczasowe i ustawia sie je w src/config.py.
 
-## Jak dziala
-- Po starcie wszystkie nagrania z `data/audio` sa przetwarzane w tle (status w panelu bocznym);
-  transkrypcja wybranego pliku pokazuje sie od razu, gdy jest gotowa.
-- Liczbe mowcow i ich wypowiedzi wyznacza automatycznie pyannote; kazde slowo z ASR trafia
-  do osoby, ktora mowi w tej chwili. Wyniki sa zapisywane w `cache/`, wiec kolejne
-  uruchomienia sa natychmiastowe.
-- Pomiar na 6 klipach (`python src/evaluate.py`): pyannote DER 0,23; mowca w przykladowych
-  pytaniach 5/8, czas 3/8.
+## Jak dziala (algorytm v2, src/pipeline.py)
+1. pyannote: kto mowi kiedy, w tym fragmenty z kilkoma glosami naraz.
+2. ECAPA: profil glosu kazdej osoby z fragmentow, w ktorych mowi sama.
+3. SepFormer (speechbrain/sepformer-whamr16k): fragmenty z dwoma glosami naraz sa rozdzielane
+   na dwie sciezki, ECAPA przypisuje je do profili. 3+ glosy naraz: fragment nierozwiazany.
+4. ASR kazdego fragmentu i sciezki + wyrownanie slow (wav2vec2) -> czas kazdego slowa.
+5. Slowa na wspolnej osi czasu z mowca; rownoczesne wypowiedzi zachowane (znak "⟂"),
+   niepewne przypisania oznaczone "⚠️".
+
+Modele SepFormer i wav2vec2 pobieraja sie same przy pierwszym uzyciu (bez tokenu, potrzebny
+internet). Gdy nowy algorytm sie nie powiedzie (np. API ASR niedostepne), aplikacja pokazuje
+wynik prostszej metody i ostrzezenie. Po starcie wszystkie nagrania z `data/audio` sa
+przetwarzane w tle; wyniki zapisuja sie w `cache/`.
+
+Ocena: `python tests/compare_gt.py` -> `results/compare_gt.md`.
 
 ## Ograniczenia
 - pyannote pomija osoby mowiace tylko krotkie wtracenia (np. "hmm") i laczy podobne glosy:
   w klipach 2 i 4 wykrywa 2 osoby zamiast 4
-- czasy slow sa szacowane z segmentow ASR; czesci cytatow ASR nie rozpoznaje
+- separacja nie odzyskuje wszystkich wypowiedzi; model jest dwuglosowy
+- gdy pyannote polaczy dwie osoby w jedna, separacja tego nie naprawi
+- wyrownanie slow dziala dla angielskiego; dla innych jezykow czas jest szacowany
+- wiele zapytan do wspolnego API ASR (kilkadziesiat na klip przy duzym nakladaniu)
 - czasy pochodza z segmentow ASR i sa przyblizone
 - liczba mowcow zalezy od SPEAKER_THRESHOLD i MIN_SPEAKER_SEC (src/config.py); osoby mowiace
   lacznie ponizej 3 s sa dolaczane do innego mowcy (oznaczone jako niepewne)

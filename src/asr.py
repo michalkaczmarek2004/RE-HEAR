@@ -1,9 +1,39 @@
+import io
 import json
 import time
 
 import requests
+import soundfile as sf
 
 from config import ASR_URL, CACHE, DATA, file_key
+
+
+def _post(name, data):
+    """Wysyla WAV (bajty) do API ASR z ograniczona liczba ponowien."""
+    for attempt in range(3):
+        r = requests.post(ASR_URL, files={"file": (name, data, "audio/wav")},
+                          data={"audio_mode": "raw", "language": "en"}, timeout=120)
+        if r.status_code not in (429, 503) or attempt == 2:
+            break
+        time.sleep(5 * (attempt + 1))
+    r.raise_for_status()
+    return r.json()
+
+
+def transcribe_audio(audio, sr, cache_key):
+    """ASR fragmentu nagrania (tablica numpy). Wynik zapamietany pod cache_key."""
+    folder = CACHE / "pieces"
+    folder.mkdir(parents=True, exist_ok=True)
+    out = folder / f"{cache_key}.json"
+    if out.exists():
+        return json.loads(out.read_text(encoding="utf-8"))
+    buf = io.BytesIO()
+    sf.write(buf, audio, sr, format="WAV", subtype="PCM_16")
+    start = time.time()
+    result = _post("piece.wav", buf.getvalue())
+    result["processing_sec"] = round(time.time() - start, 2)
+    out.write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
+    return result
 
 
 def transcribe(path):
@@ -13,15 +43,7 @@ def transcribe(path):
         return json.loads(out.read_text(encoding="utf-8"))
 
     start = time.time()
-    for attempt in range(3):
-        with open(path, "rb") as f:
-            r = requests.post(ASR_URL, files={"file": (path.name, f, "audio/wav")},
-                              data={"audio_mode": "raw", "language": "en"}, timeout=120)
-        if r.status_code not in (429, 503) or attempt == 2:
-            break
-        time.sleep(5 * (attempt + 1))
-    r.raise_for_status()
-    result = r.json()
+    result = _post(path.name, path.read_bytes())
     result["processing_sec"] = round(time.time() - start, 2)
     out.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
     return result
