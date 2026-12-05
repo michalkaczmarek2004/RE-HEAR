@@ -15,5 +15,5 @@ def process(path, n_speakers=None):
     for seg, (speaker, short) in zip(segs, assign_speakers(path, segs, n_speakers)):
         seg["speaker"] = speaker
         seg["uncertain"] = short
-        seg["reason"] = "bardzo krotki fragment" if short else ""
+        seg["reason"] = "krotki fragment lub niepewny mowca" if short else ""
     return {"segments": segs, "asr_sec": res.get("processing_sec"), "duration": duration}

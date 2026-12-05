@@ -21,4 +21,6 @@ LLM_URL = "https://shower-disco-fraction-hunting.trycloudflare.com/v1"
 LLM_MODEL = "gpt-oss-local"
 
 # Im mniejszy prog, tym wiecej wykrytych mowcow
-SPEAKER_THRESHOLD = 0.75
+SPEAKER_THRESHOLD = 0.70
+# Grupa glosu z mniejsza laczna iloscia mowy nie jest liczona jako osobny mowca
+MIN_SPEAKER_SEC = 3.0

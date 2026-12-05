@@ -1,13 +1,33 @@
+import hashlib
+import threading
 import time
+from pathlib import Path
 
 import streamlit as st
 
 from config import CACHE, DATA
+from diarize import model
 from merge import process
 from qa import ask, find_quote, report
 
 st.set_page_config(page_title="RE:HEAR", layout="wide")
 st.title("RE:HEAR")
+
+
+@st.cache_resource(show_spinner=False)
+def preload_model():
+    """Laduje model w tle raz na uruchomienie serwera."""
+    thread = threading.Thread(target=model, daemon=True)
+    thread.start()
+    return thread
+
+
+@st.cache_data(show_spinner=False, max_entries=20)
+def cached_process(path_str, size, mtime, n_speakers):
+    return process(Path(path_str), n_speakers)
+
+
+preload_model()
 
 files = {p.name: p for p in sorted((DATA / "audio").glob("*.wav"))}
 upload = st.sidebar.file_uploader("Własny WAV (16 kHz)", type="wav")
@@ -28,7 +48,11 @@ st.audio(str(path))
 if st.button("Przetwórz"):
     t = time.time()
     with st.spinner("Przetwarzanie..."):
-        st.session_state.result = process(path, n or None)
+        info = path.stat()
+        # wlasny plik jest zapisywany przy kazdym odswiezeniu, wiec nie uzywamy jego mtime
+        mtime = 0 if upload else info.st_mtime
+        content = hashlib.sha256(path.read_bytes()).hexdigest() if upload else mtime
+        st.session_state.result = cached_process(str(path), info.st_size, content, n or None)
     st.session_state.total = time.time() - t
 
 if "result" not in st.session_state:
