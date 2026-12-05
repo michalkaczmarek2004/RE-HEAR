@@ -6,6 +6,11 @@ set "PY=.venv\Scripts\python.exe"
 if not exist "%PY%" if exist "..\.venv\Scripts\python.exe" set "PY=..\.venv\Scripts\python.exe"
 
 if not exist "%PY%" (
+    python -c "import sys; sys.exit(not (3,10) <= sys.version_info[:2] <= (3,13))" >nul 2>&1
+    if errorlevel 1 (
+        echo Potrzebny jest Python 3.10 - 3.13 dodany do PATH: https://www.python.org/downloads/
+        goto error
+    )
     echo Tworze srodowisko .venv ...
     python -m venv .venv
     if errorlevel 1 goto error

@@ -18,13 +18,13 @@ models/
 *.onnx
 *.safetensors
 
-# Dane konkursowe i nagrania
-data/*
-!data/README.md
+# Nagrania lokalne sa ignorowane; publiczne dane testowe w data/ sa w repozytorium
 *.wav
 *.mp3
 *.flac
+!data/audio/*.wav
 __MACOSX/
+._*
 
 # Sekrety
 .env

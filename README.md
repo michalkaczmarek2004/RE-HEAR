@@ -5,11 +5,16 @@ mowcow, pytania i raport z odsluchem zrodlowych fragmentow.
 
 ## Struktura
     src/              kod (config, asr, diarize, merge, qa, ui, evaluate)
-    data/             dane lokalne (poza repozytorium, patrz data/README.md)
+    data/             publiczne dane testowe (patrz data/README.md)
     requirements.txt
 
 ## Szybki start (Windows)
-Kliknij dwukrotnie `run.bat` (wymaga Pythona w PATH).
+1. Zainstaluj Pythona 3.10-3.13 (zaznacz "Add python.exe to PATH").
+2. Sklonuj repozytorium lub pobierz ZIP i rozpakuj.
+3. Kliknij dwukrotnie `run.bat`.
+
+Pierwsze uruchomienie instaluje biblioteki, a pierwsze "Przetworz" pobiera model ECAPA
+(potrzebny internet). Dane testowe sa w `data/`.
 
 ## Uruchomienie (PowerShell, w katalogu repozytorium)
     python -m venv .venv

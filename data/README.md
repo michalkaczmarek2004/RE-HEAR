@@ -1,8 +1,11 @@
-# Dane
+# Dane testowe
 
-Tu wklej zawartosc folderu REHEAR od organizatora (inputs.json, audio/, rttm/, pliki *.json).
-Dane nie trafiaja do repozytorium. Inna lokalizacja: zmienna srodowiskowa REHEAR_DATA.
+6 klipow po 60 s (audio/), anotacje (rttm/, ground_truth.json) i przykladowe pytania.
+Anotacje sluza tylko do oceny (src/evaluate.py).
 
-Zrodlo: AMI Meeting Corpus (AMI Consortium), CC BY 4.0,
-https://groups.inf.ed.ac.uk/ami/download/ - klipy i anotacje przerobione przez organizatora,
-czesc z dodanym sztucznym szumem.
+Zrodlo: AMI Consortium, Jean Carletta et al., "The AMI Meeting Corpus: A Pre-announcement" (2005),
+https://groups.inf.ed.ac.uk/ami/download/ - licencja CC BY 4.0
+(https://creativecommons.org/licenses/by/4.0/). Klipy i anotacje z przesunietymi czasami
+pochodza z oryginalow; wybrane klipy maja dodany sztuczny szum (zmiany organizatora hackathonu).
+
+Inny folder z danymi: zmienna srodowiskowa REHEAR_DATA.
