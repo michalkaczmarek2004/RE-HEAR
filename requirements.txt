@@ -1,0 +1,12 @@
+requests
+openai
+rapidfuzz
+streamlit
+jiwer
+numpy
+soundfile
+scikit-learn
+torch
+torchaudio<2.9
+speechbrain>=1.0.3
+huggingface_hub<1.0

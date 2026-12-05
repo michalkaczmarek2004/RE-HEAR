@@ -1,0 +1,45 @@
+# Python
+__pycache__/
+*.py[cod]
+
+# Srodowiska
+.venv/
+venv/
+env/
+
+# Cache i modele (pobierane / generowane lokalnie)
+cache/
+.cache/
+.pytest_cache/
+models/
+*.ckpt
+*.pth
+*.pt
+*.onnx
+*.safetensors
+
+# Dane konkursowe i nagrania
+data/*
+!data/README.md
+*.wav
+*.mp3
+*.flac
+__MACOSX/
+
+# Sekrety
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+
+# IDE i system
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Logi i wyniki
+*.log
+logs/
+outputs/
+results/
