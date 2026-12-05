@@ -38,7 +38,7 @@ LLM_MODEL = "gpt-oss-local"
 PYANNOTE_REPO = "pyannote/speaker-diarization-community-1"
 PYANNOTE_DIR = ROOT / "models" / "pyannote-community-1"
 
-# Diaryzacja: "auto" = Nemotron-3-Diarization, gdy pobrany (pobierz_modele.bat), inaczej pyannote.
+# Diaryzacja: "auto" = Nemotron-3-Diarization, gdy pobrany (run.bat / strona.bat pobieraja go same), inaczej pyannote.
 # Nemotron dziala w osobnym srodowisku .venv-nemotron (wymaga nowszych bibliotek niz pyannote).
 DIARIZER = os.getenv("REHEAR_DIARIZER", "auto")      # auto | pyannote | nemotron
 NEMOTRON_REPO = "nvidia/Nemotron-3-Diarization"
@@ -83,5 +83,5 @@ def pipeline_signature():
     digest = hashlib.sha256(json.dumps(settings, sort_keys=True).encode())
     for path in sorted((ROOT / "src").glob("*.py")):
         digest.update(path.name.encode())
-        digest.update(path.read_bytes())
+        digest.update(path.read_bytes().replace(b"\r\n", b"\n"))  # niezalezne od koncow linii (Windows/Git)
     return digest.hexdigest()[:16]

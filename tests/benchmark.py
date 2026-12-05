@@ -123,7 +123,7 @@ def main():
     diarizers = ["pyannote"] + (["nemotron"] if diarize.nemotron_available() else [])
     report = {"diarizers": diarizers, "A": {}, "B": {}, "errors": []}
     if not diarize.nemotron_available():
-        report["errors"].append("Nemotron niedostepny - uruchom pobierz_modele.bat")
+        report["errors"].append("Nemotron niedostepny - uruchom run.bat albo strona.bat")
 
     # A. diaryzacja
     for name in diarizers:

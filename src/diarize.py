@@ -150,7 +150,7 @@ def diarization(path):
             if name == "nemotron":
                 if not nemotron_available():
                     if DIARIZER == "nemotron":
-                        errors.append("Nemotron niedostepny (brak modelu lub .venv-nemotron - pobierz_modele.bat)")
+                        errors.append("Nemotron niedostepny (brak modelu lub .venv-nemotron - uruchom run.bat albo strona.bat)")
                     continue
                 d = nemotron_turns(path)
                 return {"full": [tuple(t) for t in d["full"]], "model": d["model"], "sec": d.get("sec"),

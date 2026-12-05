@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RE:HEAR</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--bg:#f6f5f2;--panel:#fff;--ink:#1d1c1a;--muted:#6b6a65;--line:#e3e1da;--accent:#4b46b8;--warn:#a2620c;--warnbg:#fbf1df;--bad:#a32d2d;--ok:#2f6b1e;
+--s1:#4b46b8;--s2:#0f7a5c;--s3:#b4501f;--s4:#9b2f63;--s5:#2d6fae;--s6:#6b7d12;--s7:#7a4fb0;--s8:#8a6a12;--unk:#8a8983}
+@media (prefers-color-scheme:dark){:root{--bg:#1b1b19;--panel:#242422;--ink:#ecebe6;--muted:#a5a39c;--line:#3a3935;--accent:#9d98f0;--warn:#e9b45c;--warnbg:#3a2f1c;--bad:#f08a8a;--ok:#9fd27f;
+--s1:#9d98f0;--s2:#5dcaa5;--s3:#f0997b;--s4:#ed93b1;--s5:#85b7eb;--s6:#bfd16a;--s7:#c4a6ef;--s8:#e2c26a;--unk:#8f8d86}}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink)}
+header{display:flex;align-items:center;gap:16px;padding:14px 24px;border-bottom:1px solid var(--line);background:var(--panel)}
+header h1{font-size:18px;margin:0;font-weight:650;letter-spacing:.2px}
+header .sub{color:var(--muted);font-size:13px}
+.wrap{display:grid;grid-template-columns:260px 1fr;min-height:calc(100vh - 54px)}
+aside{border-right:1px solid var(--line);padding:16px;background:var(--panel)}
+main{padding:20px 28px;max-width:1100px}
+h2{font-size:15px;margin:22px 0 10px;font-weight:650}
+.clip{display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-radius:8px;cursor:pointer;border:1px solid transparent}
+.clip:hover{background:var(--bg)} .clip.sel{border-color:var(--accent);background:var(--bg)}
+.clip small{color:var(--muted)}
+.badge{font-size:11.5px;padding:1px 7px;border-radius:10px;background:var(--bg);color:var(--muted);white-space:nowrap}
+.badge.ok{color:var(--ok)} .badge.err{color:var(--bad)} .badge.run{color:var(--accent)}
+.drop{display:block;margin-top:16px;border:1.5px dashed var(--line);border-radius:10px;padding:14px;text-align:center;color:var(--muted);font-size:13px;cursor:pointer}
+.drop.hover{border-color:var(--accent);color:var(--accent)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:16px}
+audio{width:100%}
+.meta{color:var(--muted);font-size:13px;margin-top:6px}
+.warn{background:var(--warnbg);color:var(--warn);border-radius:8px;padding:8px 12px;margin:8px 0;font-size:13.5px}
+.err{color:var(--bad)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:16px;padding:3px 10px 3px 6px;font-size:13px;cursor:pointer;background:var(--panel)}
+.chip.off{opacity:.4}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block}
+#timeline{position:relative;margin-top:6px;user-select:none}
+.lane{position:relative;height:22px;margin:3px 0 3px 92px;background:var(--bg);border-radius:4px}
+.lane .name{position:absolute;left:-92px;width:86px;font-size:12px;color:var(--muted);top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar{position:absolute;top:3px;height:16px;border-radius:3px;cursor:pointer;opacity:.85}
+.bar.unc{background-image:repeating-linear-gradient(45deg,transparent 0 4px,rgba(255,255,255,.55) 4px 6px)}
+.bar:hover{opacity:1;outline:2px solid var(--ink)}
+#playhead{position:absolute;top:0;bottom:0;width:2px;background:var(--bad);pointer-events:none}
+.axis{position:relative;height:16px;margin-left:92px;font-size:11px;color:var(--muted)}
+.axis span{position:absolute;transform:translateX(-50%)}
+.tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+input[type=text]{flex:1;min-width:180px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font:inherit}
+button{padding:8px 14px;border-radius:8px;border:1px solid var(--accent);background:var(--accent);color:#fff;font:inherit;cursor:pointer}
+button.ghost{background:transparent;color:var(--accent)}
+button:disabled{opacity:.5;cursor:default}
+.utt{display:grid;grid-template-columns:128px 110px 1fr;gap:10px;padding:7px 4px;border-bottom:1px solid var(--line);align-items:start}
+.utt:hover{background:var(--bg)} .utt.now{background:var(--bg);box-shadow:inset 3px 0 var(--accent)}
+.utt .t{white-space:nowrap;color:var(--muted);font-size:12.5px;font-variant-numeric:tabular-nums;cursor:pointer}
+.utt .t:hover{color:var(--accent)}
+.utt .who{font-size:13px;font-weight:600}
+.flag{display:inline-block;font-size:11.5px;color:var(--warn);background:var(--warnbg);border-radius:6px;padding:0 6px;margin-left:6px}
+.ov{font-size:11.5px;color:var(--muted);margin-left:6px}
+.answer{margin-top:12px;padding:12px;border-radius:10px;background:var(--bg)}
+.ev{display:flex;gap:10px;align-items:baseline;margin-top:6px;font-size:13.5px}
+.link{color:var(--accent);cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+details summary{cursor:pointer;color:var(--muted);font-size:13px}
+table{border-collapse:collapse;font-size:13px;margin-top:8px} td,th{padding:4px 10px 4px 0;text-align:left;vertical-align:top} th{color:var(--muted);font-weight:500}
+.empty{color:var(--muted);padding:40px 0;text-align:center}
+@media (max-width:800px){.wrap{grid-template-columns:1fr}aside{border-right:0;border-bottom:1px solid var(--line)}.utt{grid-template-columns:70px 1fr}.utt .who{grid-column:2}}
+</style>
+</head>
+<body>
+<header><h1>RE:HEAR</h1><span class="sub" id="pipeline">ładowanie…</span></header>
+<div class="wrap">
+<aside>
+  <div style="font-size:13px;color:var(--muted);margin-bottom:8px">Nagrania</div>
+  <div id="clips"></div>
+  <label class="drop" id="drop">Upuść plik WAV albo kliknij, aby wgrać<br><small>do 120 s, do 16 MiB</small>
+    <input type="file" id="file" accept=".wav,audio/wav" hidden></label>
+  <div id="uploadMsg" class="meta"></div>
+</aside>
+<main id="main"><div class="empty">Wybierz nagranie z listy.</div></main>
+</div>
+<script>
+const $ = s => document.querySelector(s);
+const esc = t => String(t ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = s => { s = Math.max(0, s || 0); const m = Math.floor(s / 60); return `${m}:${(s % 60).toFixed(1).padStart(4, "0")}`; };
+let clips = [], current = null, data = null, hidden = new Set(), stopAt = null;
+
+const colorVars = ["--s1","--s2","--s3","--s4","--s5","--s6","--s7","--s8"];
+function color(speaker) {
+  if (!speaker || speaker.startsWith("?")) return "var(--unk)";
+  const n = parseInt(speaker.replace(/\D/g, ""), 10) || 1;
+  return `var(${colorVars[(n - 1) % colorVars.length]})`;
+}
+const laneOf = s => s.speaker === "?" ? "?" : s.speaker;
+const laneName = k => k === "?" ? "nieustalony" : k;
+
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(j.error || `HTTP ${r.status}`), {status: r.status, body: j});
+  return j;
+}
+
+async function loadClips() {
+  try {
+    const j = await api("/api/clips");
+    clips = j.clips;
+    $("#pipeline").textContent = `analiza: przepływ ${j.pipeline}, diaryzacja ${j.diarizer_setting === "auto" ? "Nemotron (auto)" : j.diarizer_setting}`;
+    renderClips();
+    if (current) {
+      const c = clips.find(c => c.id === current);
+      const sig = c ? `${c.status}|${c.checking}|${c.error}` : "";
+      if (c && c.status === "gotowe" && (!data || (window.lastSig && window.lastSig !== sig))) openClip(current, true);
+      window.lastSig = sig;
+    }
+  } catch (e) { $("#clips").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+}
+function renderClips() {
+  $("#clips").innerHTML = clips.map(c => {
+    const cls = c.status === "gotowe" ? (c.error ? "err" : "ok") : c.status === "blad" ? "err" : "run";
+    const right = c.status === "gotowe" ? (c.checking ? "sprawdzam…" : `${c.speakers} mówców`) : c.status;
+    return `<div class="clip ${c.id === current ? "sel" : ""}" data-id="${esc(c.id)}">
+      <div>${esc(c.id)}<br><small>${c.duration ? fmt(c.duration) : ""}</small></div>
+      <span class="badge ${cls}">${esc(right)}</span></div>`;
+  }).join("") || `<div class="meta">Brak plików w data/audio.</div>`;
+  document.querySelectorAll(".clip").forEach(el => el.onclick = () => openClip(el.dataset.id));
+}
+
+async function openClip(id, keepPlayer) {
+  if (keepPlayer && $("#player") && !$("#player").paused) return;   // nie przerywaj odsluchu
+  current = id; data = null; hidden.clear(); renderClips();
+  const c = clips.find(c => c.id === id) || {};
+  if (c.status !== "gotowe") {
+    $("#main").innerHTML = `<div class="card"><audio controls src="/audio/${encodeURIComponent(id)}"></audio>
+      <p class="meta">${c.status === "blad" ? `<span class="err">Analiza nieudana: ${esc(c.error)}</span>` :
+      "Analiza w toku (diaryzacja Nemotron, separacja, ASR). Strona odświeży się sama."}</p></div>`;
+    return;
+  }
+  try { data = await api(`/api/clip/${encodeURIComponent(id)}`); } catch (e) {
+    $("#main").innerHTML = `<div class="card err">${esc(e.message)}</div>`; return;
+  }
+  render();
+}
+
+function render() {
+  const d = data, id = current;
+  const us = d.unit_seconds || {};
+  const lanes = [...new Set(d.speakers.map(s => s.speaker).concat(d.segments.map(laneOf)))].sort((a, b) => a === "?" ? 1 : b === "?" ? -1 : a.localeCompare(b, "pl", {numeric: true}));
+  $("#main").innerHTML = `
+  <div class="card">
+    <audio id="player" controls preload="auto" src="/audio/${encodeURIComponent(id)}"></audio>
+    <div class="meta">${esc(d.diarizer)} · ${esc(d.mode)} · ${esc(d.source)}${(clips.find(c => c.id === id) || {}).checking ? " · sprawdzam zgodność z obecnym kodem…" : ""}</div>
+    ${d.warnings.map(w => `<div class="warn">${esc(w)}</div>`).join("")}
+    ${d.mode.startsWith("prosty (") ? `<div class="warn">Pokazuję wynik prostszej metody.</div>` : ""}
+  </div>
+  <div class="card">
+    <div class="chips" id="chips">${d.speakers.map(s => `<span class="chip" data-s="${esc(s.speaker)}"><span class="dot" style="background:${color(s.speaker)}"></span>${esc(s.speaker)} · ${s.talk_sec} s mowy · ${s.words} słów</span>`).join("")}
+      ${d.unknown_words ? `<span class="chip" data-s="?"><span class="dot" style="background:var(--unk)"></span>nieustalony · ${d.unknown_words} słów</span>` : ""}</div>
+    <div class="meta">Mowa jednej osoby ${us.solo ?? 0} s · 2 głosy naraz ${us.sep2 ?? 0} s · 3 głosy ${us.sep3 ?? 0} s · nierozwiązane ${us.unresolved ?? 0} s. Kreskowane = niepewne.</div>
+    <div id="timeline">${lanes.map(k => `<div class="lane" data-lane="${esc(k)}"><span class="name">${esc(laneName(k))}</span>
+      ${d.segments.filter(s => laneOf(s) === k).map(s => `<div class="bar ${s.uncertain ? "unc" : ""}" data-i="${s.id}" title="${esc(fmt(s.start))}–${esc(fmt(s.end))} ${esc(s.label)}: ${esc(s.text)}"
+        style="left:${100 * s.start / d.duration}%;width:${Math.max(0.4, 100 * (s.end - s.start) / d.duration)}%;background:${color(s.speaker)}"></div>`).join("")}</div>`).join("")}
+      <div class="axis">${Array.from({length: Math.floor(d.duration / 10) + 1}, (_, i) => `<span style="left:${100 * i * 10 / d.duration}%">${fmt(i * 10).replace(".0", "")}</span>`).join("")}</div>
+      <div id="playhead" style="left:92px"></div></div>
+  </div>
+  <div class="card">
+    <h2 style="margin-top:0">Zapytaj o nagranie</h2>
+    <div class="tools"><input type="text" id="q" placeholder="np. Who proposed the summarisation box and when?"><button id="ask">Zapytaj</button></div>
+    <div id="answer"></div>
+    <h2>Kto to powiedział?</h2>
+    <div class="tools"><input type="text" id="quote" placeholder="wklej cytat, np. does that make sense"><button class="ghost" id="find">Znajdź</button></div>
+    <div id="found"></div>
+  </div>
+  <div class="card">
+    <h2 style="margin-top:0">Transkrypcja</h2>
+    <div class="tools"><input type="text" id="search" placeholder="szukaj w tekście"></div>
+    <div id="transcript"></div>
+  </div>
+  <div class="card"><details><summary>Diagnostyka: modele, czasy, usunięte słowa</summary>
+    <table>
+      <tr><th>Diaryzacja</th><td>${esc(d.models.diarization)} ${esc(JSON.stringify(d.models.params || {}))}</td></tr>
+      <tr><th>Wersje</th><td>${esc(JSON.stringify(d.models.versions || {}))}</td></tr>
+      <tr><th>Separacja</th><td>${esc(JSON.stringify(d.models.separation || {}))}</td></tr>
+      <tr><th>Wyrównanie</th><td>${esc(d.models.alignment)}</td></tr>
+      <tr><th>ASR</th><td>${esc(d.models.asr)} · zapytań: ${esc(d.asr_requests)}</td></tr>
+      <tr><th>Czasy [s]</th><td>${esc(JSON.stringify(d.timing))}</td></tr>
+      <tr><th>Usunięte słowa</th><td>${d.dropped} (przeciek między ścieżkami / halucynacje ASR)</td></tr>
+    </table></details></div>`;
+  wire(); renderTranscript();
+}
+
+function renderTranscript() {
+  const q = ($("#search")?.value || "").toLowerCase();
+  const rows = data.segments.filter(s => !hidden.has(laneOf(s)) && (!q || s.text.toLowerCase().includes(q)));
+  $("#transcript").innerHTML = rows.map(s => `<div class="utt" data-i="${s.id}">
+    <span class="t" data-play="${s.id}">▶ ${fmt(s.start)}–${fmt(s.end)}</span>
+    <span class="who" style="color:${color(s.speaker)}">${esc(s.speaker === "?" ? "nieustalony" : s.label)}</span>
+    <span>${esc(s.text)}${s.overlap_with.length ? `<span class="ov">⟂ równocześnie z ${esc(overlapText(s.overlap_with))}</span>` : ""}${s.uncertain ? `<span class="flag" title="${esc(s.reason)}">niepewne: ${esc(s.reason)}</span>` : ""}</span>
+  </div>`).join("") || `<div class="meta">Brak wypowiedzi dla wybranych filtrów.</div>`;
+  document.querySelectorAll("[data-play]").forEach(el => el.onclick = () => playSeg(+el.dataset.play));
+}
+
+function overlapText(list) {
+  const known = [...new Set(list.filter(x => !x.startsWith("?")))];
+  const unk = list.filter(x => x.startsWith("?")).length;
+  return known.concat(unk ? [`nieustalonym (${unk})`] : []).join(", ");
+}
+
+function play(a, b) {
+  const p = $("#player"); if (!p) return;
+  p.currentTime = Math.max(0, a); stopAt = b; p.play();
+}
+function playSeg(i) { const s = data.segments[i]; play(s.start, s.end + 0.15); }
+
+function wire() {
+  const p = $("#player");
+  p.addEventListener("timeupdate", () => {
+    if (stopAt !== null && p.currentTime >= stopAt) { p.pause(); stopAt = null; }
+    const tl = $("#timeline"), ph = $("#playhead");
+    if (tl && ph) { const w = tl.clientWidth - 92; ph.style.left = `${92 + w * p.currentTime / data.duration}px`; }
+    document.querySelectorAll(".utt").forEach(el => {
+      const s = data.segments[+el.dataset.i]; el.classList.toggle("now", p.currentTime >= s.start && p.currentTime < s.end && !p.paused);
+    });
+  });
+  p.addEventListener("seeking", () => { if (stopAt !== null && p.currentTime > stopAt) stopAt = null; });
+  document.querySelectorAll(".bar").forEach(el => el.onclick = () => playSeg(+el.dataset.i));
+  document.querySelectorAll(".chip").forEach(el => el.onclick = () => {
+    const k = el.dataset.s; hidden.has(k) ? hidden.delete(k) : hidden.add(k);
+    el.classList.toggle("off", hidden.has(k));
+    document.querySelectorAll(`.lane[data-lane="${CSS.escape(k)}"]`).forEach(l => l.style.opacity = hidden.has(k) ? .3 : 1);
+    renderTranscript();
+  });
+  $("#search").oninput = renderTranscript;
+  $("#ask").onclick = ask; $("#q").onkeydown = e => e.key === "Enter" && ask();
+  $("#find").onclick = find; $("#quote").onkeydown = e => e.key === "Enter" && find();
+}
+
+async function ask() {
+  const question = $("#q").value.trim(), out = $("#answer"), btn = $("#ask");
+  if (!question) { out.innerHTML = `<div class="err">Wpisz pytanie.</div>`; return; }
+  btn.disabled = true; out.innerHTML = `<div class="meta">Model językowy czyta transkrypcję…</div>`;
+  try {
+    const r = await api("/api/ask", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({clip_id: current, question})});
+    const conf = {low: "niska", medium: "średnia", high: "wysoka"}[r.confidence] || r.confidence;
+    out.innerHTML = `<div class="answer"><div>${esc(r.answer)}</div>
+      <div class="meta">pewność modelu: ${esc(conf)}${r.abstained ? " · brak wystarczających dowodów" : ""}</div>
+      ${(r.evidence || []).map((ev, k) => `<div class="ev"><span class="link" data-a="${ev.start}" data-b="${ev.end}">▶ ${fmt(ev.start)}–${fmt(ev.end)}</span>
+        <span><b>${esc((ev.speakers || []).join(", "))}</b> ${esc(ev.text)}</span></div>`).join("")}</div>`;
+    out.querySelectorAll("[data-a]").forEach(el => el.onclick = () => play(+el.dataset.a, +el.dataset.b + 0.15));
+  } catch (e) { out.innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+  btn.disabled = false;
+}
+
+async function find() {
+  const quote = $("#quote").value.trim(), out = $("#found");
+  if (!quote) { out.innerHTML = `<div class="err">Wpisz cytat.</div>`; return; }
+  try {
+    const r = await api("/api/find", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({clip_id: current, quote})});
+    const h = r.hit;
+    out.innerHTML = !h ? `<div class="answer">Brak wystarczających danych – nie znalazłem tego cytatu w transkrypcji.</div>` :
+      `<div class="answer"><b style="color:${color(h.speaker)}">${esc(h.speaker.startsWith("?") ? "nieustalony mówca " + h.speaker : h.speaker)}</b>,
+        <span class="link" id="hitplay">▶ ${fmt(h.start)}–${fmt(h.end)}</span> · dopasowanie ${h.score}%
+        ${h.uncertain ? `<div class="warn">Wynik niepewny – sprawdź odsłuchem.</div>` : ""}</div>`;
+    if (h) $("#hitplay").onclick = () => play(h.start, h.end + 0.15);
+  } catch (e) { out.innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+}
+
+// wgrywanie
+const drop = $("#drop"), fileInput = $("#file");
+["dragenter", "dragover"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("hover"); }));
+["dragleave", "drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("hover"); }));
+drop.addEventListener("drop", e => e.dataTransfer.files[0] && upload(e.dataTransfer.files[0]));
+fileInput.onchange = () => fileInput.files[0] && upload(fileInput.files[0]);
+async function upload(f) {
+  const msg = $("#uploadMsg");
+  if (!f.name.toLowerCase().endsWith(".wav")) { msg.innerHTML = `<span class="err">Wybierz plik WAV.</span>`; return; }
+  if (f.size > 16 * 1024 * 1024) { msg.innerHTML = `<span class="err">Plik ma ponad 16 MiB.</span>`; return; }
+  msg.textContent = "Wgrywam…";
+  try {
+    const r = await api(`/api/upload?filename=${encodeURIComponent(f.name)}`, {method: "POST", body: f});
+    msg.textContent = `Dodano ${r.id}. Analiza ruszyła w tle.`;
+    await loadClips(); openClip(r.id);
+  } catch (e) { msg.innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+  fileInput.value = "";
+}
+
+loadClips().then(() => { if (clips.length) openClip(clips[0].id); });
+setInterval(loadClips, 4000);
+</script>
+</body>
+</html>

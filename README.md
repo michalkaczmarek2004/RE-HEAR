@@ -4,17 +4,23 @@ Prototyp na hackathon RE:ENGINEER 2026: transkrypcja nagran wieloosobowych, rozp
 mowcow, pytania i raport z odsluchem zrodlowych fragmentow.
 
 ## Struktura
-    src/              kod (config, asr, diarize, merge, qa, ui, evaluate)
+    src/              analiza dzwieku (pipeline, diarize, separate, align, asr, merge, qa) + ui.py (Streamlit)
+    web/              strona WWW (server.py, static/index.html; qa.py i models.py z folderu website)
+    tests/            testy jednostkowe i porownania z ground truth
     data/             publiczne dane testowe (patrz data/README.md)
+    run.bat           aplikacja Streamlit
+    strona.bat        strona WWW: http://127.0.0.1:8765
+    pobierz_pyannote.bat, uruchom_porownanie.bat - jednorazowe pobranie pyannote, porownanie wariantow
     requirements.txt
 
 ## Szybki start (Windows)
 1. Zainstaluj Pythona 3.10-3.13 (zaznacz "Add python.exe to PATH").
 2. Sklonuj repozytorium lub pobierz ZIP i rozpakuj.
-3. Kliknij dwukrotnie `run.bat`.
+3. Kliknij dwukrotnie `strona.bat` (strona WWW) albo `run.bat` (aplikacja Streamlit).
 
-Pierwsze uruchomienie instaluje biblioteki, a pierwsze "Przetworz" pobiera model ECAPA
-(potrzebny internet). Dane testowe sa w `data/`.
+Pierwsze uruchomienie instaluje biblioteki i pobiera modele, w tym Nemotron (~400 MB, potrzebny
+internet). Dane testowe sa w `data/`. Zapisane wyniki sa w `cache/`; gdy kod lub ustawienia sie
+zmienia, nagrania sa przeliczane (strona pokazuje w tym czasie poprzedni wynik).
 
 ## Lepsze rozpoznawanie mowcow (pyannote, opcjonalne)
 Jednorazowo: kliknij `pobierz_pyannote.bat`, zaakceptuj warunki modelu
@@ -30,8 +36,8 @@ Model: pyannote speaker-diarization-community-1 (pyannoteAI / pyannote.audio), l
     .venv\Scripts\Activate.ps1
     pip install -r requirements.txt
     python src/asr.py          # test API
-    python src/evaluate.py     # ocena (pierwsze uruchomienie pobiera model ECAPA)
-    streamlit run src/ui.py
+    python -m web.server       # strona WWW
+    streamlit run src/ui.py    # aplikacja Streamlit
 
 Adresy API sa tymczasowe i ustawia sie je w src/config.py.
 
@@ -74,9 +80,9 @@ parametry, bledy etapow, ostrzezenia (np. limit glosow naraz diaryzatora, osoby 
 - `python -u tests/verify_v23.py` - pelny przeplyw na szesciu klipach przez ASR organizatora;
   zapis wynikow i porownania z v2.2 do `results/verification_v23.json`. WER w porzadku czasu
   slow ma ograniczenia dla mowy rownoczesnej; trzeba sprawdzac tez przypisanie i odsluch.
-- `pobierz_modele.bat`, potem `uruchom_porownanie.bat` -> `results/porownanie.md`
+- `uruchom_porownanie.bat` -> `results/porownanie.md`
   (pyannote vs Nemotron, wersja prosta vs v2.1, wyniki dla 1 / 2 / 3+ glosow naraz),
-- `python tests/diagnose_v2.py`, `python tests/compare_gt.py`, `python tests/experiment_denoise.py`.
+- `python tests/diagnose_v2.py`, `python tests/compare_gt.py`.
 Ground truth sluzy tylko do oceny.
 
 Licencje modeli: pyannote Community-1 CC BY 4.0, SepFormer (SpeechBrain) Apache-2.0,
