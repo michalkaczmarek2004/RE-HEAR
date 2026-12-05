@@ -1,16 +1,14 @@
-import hashlib
 import json
 import time
 
 import requests
 
-from config import ASR_URL, CACHE, DATA
+from config import ASR_URL, CACHE, DATA, file_key
 
 
 def transcribe(path):
     CACHE.mkdir(exist_ok=True)
-    key = hashlib.sha256(path.read_bytes()).hexdigest()[:12]
-    out = CACHE / f"{path.stem}.{key}.asr.json"
+    out = CACHE / f"{path.stem}.{file_key(path)}.asr.json"
     if out.exists():  # nie obciazamy wspolnego API drugi raz
         return json.loads(out.read_text(encoding="utf-8"))
 

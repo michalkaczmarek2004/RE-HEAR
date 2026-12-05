@@ -47,7 +47,7 @@ def main():
         results[key], maps[key] = res["segments"], mapping(res["segments"], item["segments"])
         ref = norm(" ".join(s["text"] for s in item["segments"]))
         hyp = norm(" ".join(s["text"] for s in res["segments"]))
-        print(f"{key}: WER {jiwer.wer(ref, hyp):.2f} | mowcy {len({s['speaker'] for s in res['segments']})}"
+        print(f"[{res['diarizer']}] {key}: WER {jiwer.wer(ref, hyp):.2f} | mowcy {len(res['speakers'])}"
               f" (GT {len({s['speaker'] for s in item['segments']})})")
     speaker_ok = time_ok = 0
     for q in questions:

@@ -1,3 +1,4 @@
+import hashlib
 import os
 from pathlib import Path
 
@@ -15,12 +16,22 @@ def find_data():
 DATA = find_data()
 CACHE = ROOT / "cache"
 
+
+def file_key(path):
+    """Krotki skrot zawartosci pliku - klucz pamieci podrecznej."""
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()[:12]
+
 # Adresy tuneli sa tymczasowe - w razie zmiany popraw tylko tutaj
 ASR_URL = "https://para-manga-tapes-graphical.trycloudflare.com/asr/transcribe"
 LLM_URL = "https://shower-disco-fraction-hunting.trycloudflare.com/v1"
 LLM_MODEL = "gpt-oss-local"
 
-# Im mniejszy prog, tym wiecej wykrytych mowcow
+# pyannote (opcjonalny): po jednorazowym pobraniu (pobierz_pyannote.bat) dziala lokalnie,
+# bez tokenu. Gdy folderu brak, uzywany jest model ECAPA.
+PYANNOTE_REPO = "pyannote/speaker-diarization-community-1"
+PYANNOTE_DIR = ROOT / "models" / "pyannote-community-1"
+
+# Zapasowy ECAPA (gdy brak pyannote): im mniejszy prog, tym wiecej wykrytych mowcow
 SPEAKER_THRESHOLD = 0.70
 # Grupa glosu z mniejsza laczna iloscia mowy nie jest liczona jako osobny mowca
 MIN_SPEAKER_SEC = 3.0

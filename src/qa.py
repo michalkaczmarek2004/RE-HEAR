@@ -12,22 +12,44 @@ def norm(t):
 
 
 def find_quote(quote, segments, min_score=70):
-    """Szuka cytatu w oknach 1-4 kolejnych segmentow. Bez LLM."""
+    """Szuka cytatu w oknach 1-4 kolejnych segmentow. Bez LLM.
+    Czas zawezany do dopasowanego fragmentu tekstu (proporcjonalnie do znakow)."""
     q, best = norm(quote), None
     for size in range(1, 5):
         for i in range(len(segments) - size + 1):
             win = segments[i:i + size]
-            text = norm(" ".join(s["text"] for s in win))
-            score = fuzz.ratio(q, text) if len(text) < len(q) else fuzz.partial_ratio(q, text)
+            parts = [norm(s["text"]) for s in win]
+            text = " ".join(parts)
+            if len(text) < len(q):
+                score, span = fuzz.ratio(q, text), (0, len(text))
+            else:
+                al = fuzz.partial_ratio_alignment(q, text)
+                score, span = al.score, (al.dest_start, al.dest_end)
             if best is None or score > best["score"]:
-                best = {"score": score, "segments": win}
+                best = {"score": score, "segments": win, "parts": parts, "span": span}
     if not best or best["score"] < min_score:
         return None
-    win = best["segments"]
-    speakers = [s["speaker"] for s in win]
-    return {"speaker": max(set(speakers), key=speakers.count), "start": win[0]["start"],
-            "end": max(s["end"] for s in win), "score": round(best["score"]),
-            "uncertain": len(set(speakers)) > 1 or any(s["uncertain"] for s in win)}
+
+    def char_time(pos):
+        """Pozycja znaku w tekscie okna -> czas."""
+        offset = 0
+        for seg, part in zip(best["segments"], best["parts"]):
+            if pos <= offset + len(part):
+                frac = (pos - offset) / max(len(part), 1)
+                return seg["start"] + max(0.0, frac) * (seg["end"] - seg["start"])
+            offset += len(part) + 1
+        return best["segments"][-1]["end"]
+
+    start, end = char_time(best["span"][0]), char_time(best["span"][1])
+    used = [s for s in best["segments"]
+            if min(end, s["end"]) > max(start, s["start"])] or best["segments"]
+    weight = {}
+    for s in used:  # mowca, ktory mowi najdluzej w dopasowanym fragmencie
+        weight[s["speaker"]] = weight.get(s["speaker"], 0) + max(
+            0.0, min(end, s["end"]) - max(start, s["start"]))
+    return {"speaker": max(weight, key=weight.get), "start": round(start, 2), "end": round(end, 2),
+            "score": round(best["score"]),
+            "uncertain": len(weight) > 1 or any(s["uncertain"] for s in used)}
 
 
 def transcript(segments):

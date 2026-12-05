@@ -1,66 +1,113 @@
-import hashlib
 import threading
-import time
-from pathlib import Path
 
 import streamlit as st
 
-from config import CACHE, DATA
-from diarize import model
+from config import CACHE, DATA, file_key
 from merge import process
 from qa import ask, find_quote, report
 
 st.set_page_config(page_title="RE:HEAR", layout="wide")
-st.title("RE:HEAR")
+
+
+class Store:
+    """Wyniki wspolne dla wszystkich kart przegladarki; jeden proces na plik naraz."""
+
+    def __init__(self):
+        self.results, self.status, self.locks = {}, {}, {}
+        self.guard = threading.Lock()
+
+    def get(self, path):
+        key = (str(path), file_key(path))
+        with self.guard:
+            lock = self.locks.setdefault(key, threading.Lock())
+        with lock:
+            if key not in self.results:
+                self.status[path.name] = "w toku"
+                try:
+                    self.results[key] = process(path)
+                    self.status[path.name] = "gotowe"
+                except Exception as e:  # np. API ASR niedostepne
+                    self.status[path.name] = f"błąd: {e}"
+                    raise
+            return self.results[key]
 
 
 @st.cache_resource(show_spinner=False)
-def preload_model():
-    """Laduje model w tle raz na uruchomienie serwera."""
-    thread = threading.Thread(target=model, daemon=True)
+def store():
+    return Store()
+
+
+@st.cache_resource(show_spinner=False)
+def start_background(_store, names):
+    """Po starcie przetwarza w tle wszystkie nagrania z data/audio."""
+    def work():
+        for name in names:
+            _store.status.setdefault(name, "w kolejce")
+        for name in names:
+            try:
+                _store.get(DATA / "audio" / name)
+            except Exception:
+                pass  # blad widoczny w statusie
+    thread = threading.Thread(target=work, daemon=True)
     thread.start()
     return thread
 
 
-@st.cache_data(show_spinner=False, max_entries=20)
-def cached_process(path_str, size, mtime, n_speakers):
-    return process(Path(path_str), n_speakers)
-
-
-preload_model()
-
+S = store()
 files = {p.name: p for p in sorted((DATA / "audio").glob("*.wav"))}
+start_background(S, tuple(files))
+
+st.title("RE:HEAR")
 upload = st.sidebar.file_uploader("Własny WAV (16 kHz)", type="wav")
 if upload:
     CACHE.mkdir(exist_ok=True)
     path = CACHE / upload.name
     path.write_bytes(upload.getvalue())
-else:
+elif files:
     path = files[st.sidebar.selectbox("Nagranie", list(files))]
-n = st.sidebar.number_input("Liczba mówców (0 = automatycznie)", 0, 10, 0)
+else:
+    st.error(f"Brak plików WAV w {DATA / 'audio'}")
+    st.stop()
 
-key = (str(path), path.stat().st_size, n)
-if st.session_state.get("key") != key:
-    st.session_state.clear()
-    st.session_state.key = key
+
+@st.fragment(run_every=3)
+def status_panel():
+    st.caption("Przetwarzanie w tle")
+    icons = {"gotowe": "✅", "w toku": "⏳", "w kolejce": "🕓"}
+    for name in files:
+        state = S.status.get(name, "w kolejce")
+        st.write(f"{icons.get(state, '❌')} {name} — {state}")
+
+
+with st.sidebar:
+    status_panel()
+
+if st.session_state.get("path") != str(path):
+    for k in list(st.session_state):
+        if k != "path":
+            del st.session_state[k]
+    st.session_state.path = str(path)
 
 st.audio(str(path))
-if st.button("Przetwórz"):
-    t = time.time()
-    with st.spinner("Przetwarzanie..."):
-        info = path.stat()
-        # wlasny plik jest zapisywany przy kazdym odswiezeniu, wiec nie uzywamy jego mtime
-        mtime = 0 if upload else info.st_mtime
-        content = hashlib.sha256(path.read_bytes()).hexdigest() if upload else mtime
-        st.session_state.result = cached_process(str(path), info.st_size, content, n or None)
-    st.session_state.total = time.time() - t
-
-if "result" not in st.session_state:
+try:
+    with st.spinner("Przetwarzanie nagrania (pierwszy raz może potrwać)..."):
+        res = S.get(path)
+except Exception as e:
+    st.error(f"Nie udało się przetworzyć: {e}")
     st.stop()
-res = st.session_state.result
+
 segs = res["segments"]
 st.caption(f"Nagranie {res['duration']:.0f} s | ASR {res['asr_sec']} s | "
-           f"to uruchomienie {st.session_state.total:.1f} s")
+           f"mówcy ({res['diarizer']}) {res['diarization_sec'] or 'z pamięci'} s | "
+           f"łącznie {res['total_sec']} s")
+
+st.subheader(f"Wykryci mówcy: {len(res['speakers'])}")
+st.dataframe(
+    [{"Mówca": s["speaker"], "Czas mowy [s]": s["talk_sec"], "Wypowiedzi": s["utterances"],
+      "Słowa": s["words"]} for s in res["speakers"]],
+    hide_index=True)
+if any(s["words"] == 0 for s in res["speakers"]):
+    st.caption("Mówca bez słów: słychać go (np. krótkie wtrącenie), ale ASR nie rozpoznał tekstu.")
 
 
 def play(start, end):
@@ -69,9 +116,13 @@ def play(start, end):
 
 tab1, tab2, tab3, tab4 = st.tabs(["Transkrypcja", "Znajdź cytat", "Pytanie", "Raport"])
 with tab1:
-    search = st.text_input("Szukaj w tekście")
+    c1, c2 = st.columns([3, 1])
+    search = c1.text_input("Szukaj w tekście")
+    who = c2.selectbox("Mówca", ["wszyscy"] + [s["speaker"] for s in res["speakers"]])
+    n_unc = sum(s["uncertain"] for s in segs)
+    st.caption(f"{len(segs)} wypowiedzi, niepewnych: {n_unc} (⚠️ — sprawdź odsłuchem)")
     for i, s in enumerate(segs):
-        if search.lower() in s["text"].lower():
+        if search.lower() in s["text"].lower() and who in ("wszyscy", s["speaker"]):
             flag = f" ⚠️ {s['reason']}" if s["uncertain"] else ""
             with st.expander(f"#{i} [{s['start']}-{s['end']} s] {s['speaker']}: {s['text']}{flag}"):
                 play(s["start"], s["end"])
@@ -103,7 +154,10 @@ with tab4:
         st.markdown(st.session_state.report)
         st.download_button("Pobierz", st.session_state.report, "raport.md")
         st.caption("Źródła: numery #n z zakładki Transkrypcja")
+        cited = st.session_state.report
+        for ch in ",.)]":
+            cited = cited.replace(ch, " ")
         for i, s in enumerate(segs):
-            if f"#{i}" in st.session_state.report.replace(",", " ").replace(")", " ").replace("]", " ").replace(".", " ").split():
+            if f"#{i}" in cited.split():
                 st.write(f"#{i} {s['speaker']}")
                 play(s["start"], s["end"])

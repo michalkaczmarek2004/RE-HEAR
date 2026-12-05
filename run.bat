@@ -17,7 +17,7 @@ if not exist "%PY%" (
     set "PY=.venv\Scripts\python.exe"
 )
 
-"%PY%" -c "import sys; from importlib.util import find_spec as f; sys.exit(not all(map(f, 'streamlit speechbrain torch torchaudio openai rapidfuzz jiwer soundfile sklearn'.split())))" >nul 2>&1
+"%PY%" -c "import sys; from importlib.util import find_spec as f; sys.exit(not all(map(f, 'streamlit speechbrain torch torchaudio openai rapidfuzz jiwer soundfile sklearn pyannote.audio'.split())))" >nul 2>&1
 if errorlevel 1 (
     echo Instaluje biblioteki, to moze potrwac kilka minut ...
     "%PY%" -m pip install -r requirements.txt
