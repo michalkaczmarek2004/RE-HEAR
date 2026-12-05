@@ -10,6 +10,7 @@ mowcow, pytania i raport z odsluchem zrodlowych fragmentow.
     data/             publiczne dane testowe (patrz data/README.md)
     run.bat           aplikacja Streamlit
     strona.bat        strona WWW: http://127.0.0.1:8765
+    ocena_qa.bat      ocena odpowiedzi LLM na pytania wzorcowe (data/questions_gt.json)
     pobierz_pyannote.bat, uruchom_porownanie.bat - jednorazowe pobranie pyannote, porownanie wariantow
     requirements.txt
 
@@ -22,12 +23,20 @@ Pierwsze uruchomienie instaluje biblioteki i pobiera modele, w tym Nemotron (~40
 internet). Dane testowe sa w `data/`. Zapisane wyniki sa w `cache/`; gdy kod lub ustawienia sie
 zmienia, nagrania sa przeliczane (strona pokazuje w tym czasie poprzedni wynik).
 
-## Lepsze rozpoznawanie mowcow (pyannote, opcjonalne)
+## Strona WWW (`strona.bat`)
+Lista nagran z mozliwoscia dodania wlasnego pliku WAV (do 120 s), odtwarzacz, os czasu mowcow
+(klikniecie odtwarza fragment, niepewne fragmenty sa zakreskowane), transkrypcja z wyszukiwarka
+i filtrem mowcow, pytania do nagrania (LLM odpowiada tylko z transkrypcji i wskazuje fragmenty
+zrodlowe), wyszukiwarka cytatow ("Kto to powiedzial?") i diagnostyka modeli.
+Zadane pytania zapisuja sie w `results/qa/`.
+
+## Zapasowe rozpoznawanie mowcow (pyannote, opcjonalne)
 Jednorazowo: kliknij `pobierz_pyannote.bat`, zaakceptuj warunki modelu
 [pyannote/speaker-diarization-community-1](https://huggingface.co/pyannote/speaker-diarization-community-1)
 na Hugging Face i wklej token. Model trafia do `models/pyannote-community-1` (poza repozytorium),
 token nie jest zapisywany i mozna go potem usunac. Dalej program dziala lokalnie, offline
-i z wylaczona telemetria. Bez pobranego modelu uzywany jest ECAPA.
+i z wylaczona telemetria. Domyslnie dziala Nemotron; pyannote jest uzywany, gdy Nemotron
+nie jest dostepny, a bez obu modeli - sam ECAPA.
 
 Model: pyannote speaker-diarization-community-1 (pyannoteAI / pyannote.audio), licencja CC BY 4.0.
 
@@ -82,6 +91,14 @@ parametry, bledy etapow, ostrzezenia (np. limit glosow naraz diaryzatora, osoby 
   slow ma ograniczenia dla mowy rownoczesnej; trzeba sprawdzac tez przypisanie i odsluch.
 - `uruchom_porownanie.bat` -> `results/porownanie.md`
   (pyannote vs Nemotron, wersja prosta vs v2.1, wyniki dla 1 / 2 / 3+ glosow naraz),
+- `ocena_qa.bat` (lub `python tests/ocena_qa.py`) -> `results/ocena_qa/raport.md` i `wyniki.json`:
+  zadaje pytania z `data/questions_gt.json` (bez odpowiedzi wzorcowych) tak jak strona (`web`),
+  aplikacja Streamlit (`ui`) i wyszukiwarka cytatow bez LLM (`cytat`), potem porownuje mowce
+  i przedzial czasu z wzorcem (trafienie: IoU >= 0.5). Etykiety S1, S2... sa dopasowywane do
+  wzorcowych A, B... po wspolnym czasie mowy - tylko na potrzeby oceny. Dla kazdego pytania raport
+  pokazuje tez, czy cytat jest w transkrypcji i czy transkrypcja ma tam wlasciwa osobe, co oddziela
+  bledy LLM od bledow ASR i diaryzacji. Wymaga zapisanych wynikow (najpierw `strona.bat` lub `run.bat`).
+  Opcje: `--tryb web cytat`, `--llm-url ...`, `--model ...`, `--przelicz`.
 - `python tests/diagnose_v2.py`, `python tests/compare_gt.py`.
 Ground truth sluzy tylko do oceny.
 
@@ -102,6 +119,15 @@ Uwaga: Nemotron byl trenowany m.in. na AMI (czesci train/dev); nasze klipy sa z 
   lacznie ponizej 3 s sa dolaczane do innego mowcy (oznaczone jako niepewne)
 - brak treningu i dostrajania wag
 - strojenie progu na 6 publicznych klipach moze zawyzac wynik
+
+## Dlaczego bez odszumiania
+Odszumianie (noisereduce) zostalo sprawdzone eksperymentalnie i nie poprawilo wynikow, wiec jest
+domyslnie wylaczone (`REHEAR_DENOISE`). Klipy to czyste nagrania AMI bez dodanego szumu
+(`artificial_noise_global_snr_db: null`), a glowne bledy wynikaly z mowy nakladajacej sie i mylenia
+mowcow - na to dziala separacja, nie odszumianie (drugi glos to mowa, nie szum). Odszumianie
+znieksztalca tez barwe glosu, na ktorej opieraja sie profile ECAPA. Prog Nemotrona 0.25 nie jest
+filtrem dzwieku: to granica prawdopodobienstwa, od ktorej uznajemy, ze dana osoba mowi w ramce,
+wzieta z konfiguracji modelu, a nie dobrana pod wyniki.
 
 Opcjonalnie `REHEAR_HIGHPASS_HZ=80` wlacza filtr dolnych zaklocen przed diaryzacja i separacja.
 Domyslnie filtr i odszumianie sa wylaczone: poprawa energii szumu nie gwarantuje poprawy ASR
