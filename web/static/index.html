@@ -108,7 +108,11 @@ async function loadClips() {
     if (current) {
       const c = clips.find(c => c.id === current);
       const sig = c ? `${c.status}|${c.checking}|${c.error}` : "";
-      if (c && c.status === "gotowe" && (!data || (window.lastSig && window.lastSig !== sig))) openClip(current, true);
+      const changed = window.lastSig && window.lastSig !== sig;
+      if (c && c.status === "gotowe" && (!data || changed || window.pendingRefresh)) {
+        if (typing()) window.pendingRefresh = true;          // odswiez dopiero po skonczeniu pisania
+        else { window.pendingRefresh = false; openClip(current, true); }
+      }
       window.lastSig = sig;
     }
   } catch (e) { $("#clips").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
@@ -124,9 +128,17 @@ function renderClips() {
   document.querySelectorAll(".clip").forEach(el => el.onclick = () => openClip(el.dataset.id));
 }
 
+function typing() {
+  const el = document.activeElement;
+  return el && el.tagName === "INPUT" && el.type === "text" && el.value.trim() !== "";
+}
+
 async function openClip(id, keepPlayer) {
-  if (keepPlayer && $("#player") && !$("#player").paused) return;   // nie przerywaj odsluchu
-  current = id; data = null; hidden.clear(); renderClips();
+  if (keepPlayer && $("#player") && !$("#player").paused) { window.pendingRefresh = true; return; }   // nie przerywaj odsluchu
+  const same = keepPlayer && id === current;
+  const saved = same ? {q: $("#q")?.value, quote: $("#quote")?.value, search: $("#search")?.value,
+    answer: $("#answer")?.innerHTML, found: $("#found")?.innerHTML, hidden: new Set(hidden)} : null;
+  current = id; if (!same) { data = null; hidden.clear(); } renderClips();
   const c = clips.find(c => c.id === id) || {};
   if (c.status !== "gotowe") {
     $("#main").innerHTML = `<div class="card"><audio controls src="/audio/${encodeURIComponent(id)}"></audio>
@@ -134,10 +146,20 @@ async function openClip(id, keepPlayer) {
       "Analiza w toku (diaryzacja Nemotron, separacja, ASR). Strona odświeży się sama."}</p></div>`;
     return;
   }
-  try { data = await api(`/api/clip/${encodeURIComponent(id)}`); } catch (e) {
-    $("#main").innerHTML = `<div class="card err">${esc(e.message)}</div>`; return;
+  let fresh;
+  try { fresh = await api(`/api/clip/${encodeURIComponent(id)}`); } catch (e) {
+    if (!same) $("#main").innerHTML = `<div class="card err">${esc(e.message)}</div>`; return;
   }
-  render();
+  if (id !== current) return;
+  data = fresh; render();
+  if (saved) {   // przywroc wpisany tekst, odpowiedzi i filtry po odswiezeniu wyniku
+    $("#q").value = saved.q || ""; $("#quote").value = saved.quote || ""; $("#search").value = saved.search || "";
+    $("#answer").innerHTML = saved.answer || ""; $("#found").innerHTML = saved.found || "";
+    $("#answer").querySelectorAll("[data-a]").forEach(el => el.onclick = () => play(+el.dataset.a, +el.dataset.b + 0.15));
+    const hp = $("#found").querySelector("#hitplay"); if (hp && hp.dataset.a) hp.onclick = () => play(+hp.dataset.a, +hp.dataset.b);
+    saved.hidden.forEach(k => { hidden.add(k); document.querySelectorAll(`.chip[data-s="${CSS.escape(k)}"]`).forEach(el => el.classList.add("off")); });
+    renderTranscript();
+  }
 }
 
 function render() {
@@ -229,8 +251,9 @@ function wire() {
     renderTranscript();
   });
   $("#search").oninput = renderTranscript;
-  $("#ask").onclick = ask; $("#q").onkeydown = e => e.key === "Enter" && ask();
-  $("#find").onclick = find; $("#quote").onkeydown = e => e.key === "Enter" && find();
+  // Enter wysyla; innych klawiszy NIE blokujemy (zwrot false z onkeydown blokowal pisanie)
+  $("#ask").onclick = ask; $("#q").addEventListener("keydown", e => { if (e.key === "Enter") ask(); });
+  $("#find").onclick = find; $("#quote").addEventListener("keydown", e => { if (e.key === "Enter") find(); });
 }
 
 async function ask() {
@@ -257,7 +280,7 @@ async function find() {
     const h = r.hit;
     out.innerHTML = !h ? `<div class="answer">Brak wystarczających danych – nie znalazłem tego cytatu w transkrypcji.</div>` :
       `<div class="answer"><b style="color:${color(h.speaker)}">${esc(h.speaker.startsWith("?") ? "nieustalony mówca " + h.speaker : h.speaker)}</b>,
-        <span class="link" id="hitplay">▶ ${fmt(h.start)}–${fmt(h.end)}</span> · dopasowanie ${h.score}%
+        <span class="link" id="hitplay" data-a="${h.start}" data-b="${h.end + 0.15}">▶ ${fmt(h.start)}–${fmt(h.end)}</span> · dopasowanie ${h.score}%
         ${h.uncertain ? `<div class="warn">Wynik niepewny – sprawdź odsłuchem.</div>` : ""}</div>`;
     if (h) $("#hitplay").onclick = () => play(h.start, h.end + 0.15);
   } catch (e) { out.innerHTML = `<div class="err">${esc(e.message)}</div>`; }
