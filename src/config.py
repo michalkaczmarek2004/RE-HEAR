@@ -1,5 +1,11 @@
 import hashlib
 import os
+import warnings
+
+# pyannote probuje zaladowac torchcodec (dekodowanie plikow audio). Nie jest uzywany - nagranie
+# przekazujemy z pamieci - a na Windows bez FFmpeg / przy innej wersji torch zglasza
+# "WinError 127". Ostrzezenie jest niegrozne, wiec je wyciszamy.
+warnings.filterwarnings("ignore", message=r"(?s).*torchcodec")
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent  # katalog repozytorium
@@ -31,13 +37,32 @@ LLM_MODEL = "gpt-oss-local"
 PYANNOTE_REPO = "pyannote/speaker-diarization-community-1"
 PYANNOTE_DIR = ROOT / "models" / "pyannote-community-1"
 
-# Nowy algorytm (pyannote + ECAPA + SepFormer + ASR fragmentow + wyrownanie slow).
-# Modele SepFormer i wav2vec2 pobieraja sie same przy pierwszym uzyciu (bez tokenu).
-SEPARATION_REPO = "speechbrain/sepformer-whamr16k"
-SEPARATION_DIR = ROOT / "models" / "sepformer-whamr16k"
+# Diaryzacja: "auto" = Nemotron-3-Diarization, gdy pobrany (pobierz_modele.bat), inaczej pyannote.
+# Nemotron dziala w osobnym srodowisku .venv-nemotron (wymaga nowszych bibliotek niz pyannote).
+DIARIZER = os.getenv("REHEAR_DIARIZER", "auto")      # auto | pyannote | nemotron
+NEMOTRON_REPO = "nvidia/Nemotron-3-Diarization"
+NEMOTRON_DIR = ROOT / "models" / "nemotron-3-diarization"
+NEMOTRON_THRESHOLD = None   # None = prog z konfiguracji modelu (prediction_score_threshold, 0.25)
+NEMOTRON_VENV = ROOT / ".venv-nemotron"
+
+# Separacja przed ASR (gotowe modele SepFormer, bez treningu):
+# 2 glosy - WHAMR 16 kHz (szum + poglos), 3 glosy - WSJ0-3Mix (8 kHz).
+# 4+ glosow naraz: brak sprawdzonego gotowego modelu -> fragment "nierozwiazany".
+SEPARATORS = {
+    2: {"repo": "speechbrain/sepformer-whamr16k", "dir": ROOT / "models" / "sepformer-whamr16k", "sr": 16000},
+    3: {"repo": "speechbrain/sepformer-wsj03mix", "dir": ROOT / "models" / "sepformer-wsj03mix", "sr": 8000},
+}
+SEPARATION_REPO = SEPARATORS[2]["repo"]
+SEPARATION_DIR = SEPARATORS[2]["dir"]
 ALIGN_DIR = ROOT / "models" / "wav2vec2-align"
-PIPELINE_VERSION = "v2.0"   # zmiana wersji = ponowne przeliczenie wynikow
+PIPELINE_VERSION = "v2.2"   # zmiana wersji = ponowne przeliczenie wynikow (nie ASR)
+ASR_CACHE_TAG = "v2.0"      # klucz zapamietanych odpowiedzi ASR fragmentow (nie zmieniac bez potrzeby)
 ASR_PARALLEL = 2            # jednoczesne zapytania do wspolnego API ASR
+
+# Przypisanie i filtrowanie (wartosci dobrane na wynikach, opis w README):
+MIN_MARGIN = 0.10   # min. roznica podobienstwa ECAPA, ponizej: "mowca nieustalony"
+LEAK_LEVEL = 0.30   # sciezka ciszej niz 30% najglosniejszej w fragmencie = mozliwy przeciek
+DENOISE = os.getenv("REHEAR_DENOISE", "none")         # none | mix | tracks (eksperymentalne)
 
 # Zapasowy ECAPA (gdy brak pyannote): im mniejszy prog, tym wiecej wykrytych mowcow
 SPEAKER_THRESHOLD = 0.70

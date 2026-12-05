@@ -11,3 +11,5 @@ torchaudio<2.9
 speechbrain>=1.0.3
 huggingface_hub<1.0
 pyannote.audio>=4,<5
+psutil
+noisereduce

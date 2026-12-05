@@ -102,10 +102,21 @@ st.caption(f"Nagranie {res['duration']:.0f} s | tryb: {res.get('mode', '-')} | "
            f"ASR {res['asr_sec']} s | łącznie {res['total_sec']} s")
 if res.get("mode", "").startswith("prosty ("):
     st.warning("Nowy algorytm się nie powiódł - pokazuję wynik prostszej metody. " + res["mode"])
+for w in res.get("warnings", []):
+    st.warning(w)
+if res.get("stages"):
+    with st.expander("Diagnostyka: modele, parametry, błędy etapów"):
+        st.json(res["stages"])
+        if res.get("dropped"):
+            st.caption(f"Usunięte słowa ({len(res['dropped'])}) - przeciek między ścieżkami lub halucynacje ASR:")
+            st.dataframe([{"czas": f"{w['start']}-{w['end']}", "słowo": w["text"], "mówca": w["speaker"],
+                           "powód": w["why"]} for w in res["dropped"]], hide_index=True)
 if res.get("unit_seconds"):
     us = res["unit_seconds"]
-    st.caption(f"Mowa jednej osoby {us.get('solo', 0)} s | dwa głosy naraz (separacja) {us.get('pair', 0)} s | "
-               f"3+ głosy naraz, nierozwiązane {us.get('unresolved', 0)} s | zapytań ASR: {res['asr_requests']}")
+    st.caption(f"Mowa jednej osoby {us.get('solo', 0)} s | 2 głosy naraz (separacja) "
+               f"{us.get('sep2', us.get('pair', 0))} s | 3 głosy (separacja) {us.get('sep3', 0)} s | "
+               f"nierozwiązane {us.get('unresolved', 0)} s | zapytań ASR: {res['asr_requests']} | "
+               f"słowa z nieustalonym mówcą: {res.get('unknown_words', 0)}")
 
 st.subheader(f"Wykryci mówcy: {len(res['speakers'])}")
 st.dataframe(

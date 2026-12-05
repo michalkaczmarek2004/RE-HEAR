@@ -4,6 +4,7 @@ __pycache__/
 
 # Srodowiska
 .venv/
+.venv-nemotron/
 venv/
 env/
 

@@ -35,21 +35,33 @@ Model: pyannote speaker-diarization-community-1 (pyannoteAI / pyannote.audio), l
 
 Adresy API sa tymczasowe i ustawia sie je w src/config.py.
 
-## Jak dziala (algorytm v2, src/pipeline.py)
-1. pyannote: kto mowi kiedy, w tym fragmenty z kilkoma glosami naraz.
+## Jak dziala (algorytm v2.1, src/pipeline.py)
+1. Diaryzacja: Nemotron-3-Diarization (do 8 mowcow, wiele glosow naraz) - `run.bat` przy pierwszym
+   uruchomieniu sam pobiera model (~400 MB) i tworzy srodowisko `.venv-nemotron`; dziala lokalnie na CPU.
+   Prog aktywnosci 0.25 z konfiguracji modelu. Gdy Nemotron niedostepny: pyannote Community-1
+   (maks. 2 glosy naraz) i ostrzezenie. Wybor: `set REHEAR_DIARIZER=pyannote` przed `run.bat`.
 2. ECAPA: profil glosu kazdej osoby z fragmentow, w ktorych mowi sama.
-3. SepFormer (speechbrain/sepformer-whamr16k): fragmenty z dwoma glosami naraz sa rozdzielane
-   na dwie sciezki, ECAPA przypisuje je do profili. 3+ glosy naraz: fragment nierozwiazany.
-4. ASR kazdego fragmentu i sciezki + wyrownanie slow (wav2vec2) -> czas kazdego slowa.
-5. Slowa na wspolnej osi czasu z mowca; rownoczesne wypowiedzi zachowane (znak "⟂"),
-   niepewne przypisania oznaczone "⚠️".
+3. Separacja: 2 glosy - SepFormer WHAMR 16 kHz, 3 glosy - SepFormer WSJ0-3Mix (8 kHz).
+   4+ glosow naraz: fragment jawnie oznaczony jako nierozwiazany (brak sprawdzonego modelu).
+   Sciezki przypisywane do profili przez wszystkie permutacje; za malo dowodow -> mowca "?".
+   Sciezki zachowuja wzgledna glosnosc (cicha sciezka nie jest podglasniana).
+4. ASR fragmentow i sciezek + wyrownanie slow (wav2vec2); czas "wyrownany" lub "szacowany".
+5. Wspolna os czasu, rownoczesne wypowiedzi zachowane. Przeciek miedzy sciezkami i typowe
+   halucynacje ASR na cichych sciezkach sa usuwane i pokazane w "Diagnostyka" (nic nie znika po cichu).
 
-Modele SepFormer i wav2vec2 pobieraja sie same przy pierwszym uzyciu (bez tokenu, potrzebny
-internet). Gdy nowy algorytm sie nie powiedzie (np. API ASR niedostepne), aplikacja pokazuje
-wynik prostszej metody i ostrzezenie. Po starcie wszystkie nagrania z `data/audio` sa
-przetwarzane w tle; wyniki zapisuja sie w `cache/`.
+Diagnostyka w aplikacji i w wynikach (`cache/*.v2.1.*.json`, pole `stages`): nazwy i wersje modeli,
+parametry, bledy etapow, ostrzezenia (np. limit glosow naraz diaryzatora, osoby bez profilu glosu).
 
-Ocena: `python tests/compare_gt.py` -> `results/compare_gt.md`.
+## Testy i porownanie
+- `python tests/test_pipeline_units.py` - testy wykrytych bledow (bez modeli i bez API),
+- `pobierz_modele.bat`, potem `uruchom_porownanie.bat` -> `results/porownanie.md`
+  (pyannote vs Nemotron, wersja prosta vs v2.1, wyniki dla 1 / 2 / 3+ glosow naraz),
+- `python tests/diagnose_v2.py`, `python tests/compare_gt.py`, `python tests/experiment_denoise.py`.
+Ground truth sluzy tylko do oceny.
+
+Licencje modeli: pyannote Community-1 CC BY 4.0, SepFormer (SpeechBrain) Apache-2.0,
+Nemotron-3-Diarization OpenMDW-1.1, ECAPA (SpeechBrain) Apache-2.0. Wszystkie bez treningu.
+Uwaga: Nemotron byl trenowany m.in. na AMI (czesci train/dev); nasze klipy sa z czesci testowej AMI.
 
 ## Ograniczenia
 - pyannote pomija osoby mowiace tylko krotkie wtracenia (np. "hmm") i laczy podobne glosy:

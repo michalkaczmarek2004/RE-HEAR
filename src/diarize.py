@@ -1,8 +1,11 @@
 """Diaryzacja gotowymi modelami (bez treningu).
-Glowna sciezka: pyannote (lokalnie) - tury mowcow, liczba mowcow wyznaczana automatycznie.
-Zapasowa: ECAPA + klasteryzacja segmentow ASR (jeden mowca na segment)."""
+- Nemotron-3-Diarization (do 8 mowcow, wiele glosow naraz) - gdy pobrany, w osobnym srodowisku,
+- pyannote Community-1 (punkt odniesienia; maks. 2 glosy naraz),
+- zapasowo ECAPA + klasteryzacja segmentow ASR (jeden mowca na segment)."""
 import json
 import os
+import subprocess
+import sys
 import threading
 import warnings
 from functools import lru_cache
@@ -11,7 +14,8 @@ import numpy as np
 import soundfile as sf
 from sklearn.cluster import AgglomerativeClustering
 
-from config import CACHE, MIN_SPEAKER_SEC, PYANNOTE_DIR, ROOT, SPEAKER_THRESHOLD, file_key
+from config import (CACHE, DIARIZER, MIN_SPEAKER_SEC, NEMOTRON_DIR, NEMOTRON_THRESHOLD, NEMOTRON_VENV,
+                    PYANNOTE_DIR, ROOT, SPEAKER_THRESHOLD, file_key)
 
 
 MODEL_FILES = ("hyperparams.yaml", "embedding_model.ckpt", "mean_var_norm_emb.ckpt",
@@ -97,6 +101,72 @@ def pyannote_turns(path):
             "full": turns(result.speaker_diarization), "sec": round(time.time() - start, 1)}
     out.write_text(json.dumps(data), encoding="utf-8")
     return data
+
+
+def nemotron_python():
+    for p in (NEMOTRON_VENV / "Scripts" / "python.exe", NEMOTRON_VENV / "bin" / "python"):
+        if p.exists():
+            return p
+    return None
+
+
+def nemotron_available():
+    return (NEMOTRON_DIR / "config.json").exists() and nemotron_python() is not None
+
+
+def nemotron_threshold():
+    """Prog aktywnosci mowcy: z konfiguracji lub z pliku konfiguracyjnego modelu (nie dobierany pod dane)."""
+    if NEMOTRON_THRESHOLD is not None:
+        return float(NEMOTRON_THRESHOLD)
+    try:
+        cfg = json.loads((NEMOTRON_DIR / "config.json").read_text(encoding="utf-8"))
+        return float(cfg["streaming_config"]["prediction_score_threshold"])
+    except (OSError, KeyError, ValueError):
+        return 0.25
+
+
+def nemotron_turns(path):
+    """Tury z Nemotron-3-Diarization (osobny proces w .venv-nemotron), zapamietane na dysku."""
+    CACHE.mkdir(exist_ok=True)
+    th = nemotron_threshold()
+    out = CACHE / f"{path.stem}.{file_key(path)}.nemotron-t{th:g}.json"
+    if not out.exists():
+        script = ROOT / "src" / "diar_nemotron.py"
+        r = subprocess.run([str(nemotron_python()), str(script), str(path), str(out), str(NEMOTRON_DIR),
+                            str(th)], capture_output=True, text=True, timeout=1800)
+        if r.returncode != 0 or not out.exists():
+            raise RuntimeError(f"Nemotron nie zadzialal: {(r.stderr or r.stdout)[-500:]}")
+    return json.loads(out.read_text(encoding="utf-8"))
+
+
+def diarization(path):
+    """Wybiera diaryzator wg DIARIZER. Zwraca tury z opisem modelu; bledy zapisuje jawnie.
+    Gdy wybrany model zawiedzie, uzywa pyannote i odnotowuje to w "errors" (bez ukrywania)."""
+    errors = []
+    order = {"auto": ["nemotron", "pyannote"], "nemotron": ["nemotron", "pyannote"],
+             "pyannote": ["pyannote"]}.get(DIARIZER, ["pyannote"])
+    for name in order:
+        try:
+            if name == "nemotron":
+                if not nemotron_available():
+                    if DIARIZER == "nemotron":
+                        errors.append("Nemotron niedostepny (brak modelu lub .venv-nemotron - pobierz_modele.bat)")
+                    continue
+                d = nemotron_turns(path)
+                return {"full": [tuple(t) for t in d["full"]], "model": d["model"], "sec": d.get("sec"),
+                        "max_simultaneous_supported": 8, "params": {"threshold": d.get("threshold")},
+                        "versions": {"transformers": d.get("transformers"), "torch": d.get("torch")},
+                        "errors": errors}
+            if name == "pyannote" and pyannote_available():
+                d = pyannote_turns(path)
+                from importlib.metadata import version
+                return {"full": [tuple(t) for t in d["full"]], "model": "pyannote/speaker-diarization-community-1",
+                        "sec": d.get("sec"), "max_simultaneous_supported": 2,
+                        "params": {"clustering.threshold": 0.6, "Fa": 0.07, "Fb": 0.8},
+                        "versions": {"pyannote.audio": version("pyannote.audio")}, "errors": errors}
+        except Exception as e:
+            errors.append(f"{name}: {type(e).__name__}: {e}"[:400])
+    raise RuntimeError("Zaden diaryzator nie zadzialal: " + " | ".join(errors or ["brak modeli"]))
 
 
 def assign_speakers(path, segments):

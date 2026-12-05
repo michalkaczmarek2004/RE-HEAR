@@ -108,7 +108,8 @@ def speaker_summary(segments, turns, names):
 
 def process(path):
     """Nowy algorytm (pipeline.py), a gdy sie nie uda - prostszy podzial calego nagrania."""
-    if pyannote_available():
+    from diarize import nemotron_available
+    if pyannote_available() or nemotron_available():
         try:
             from pipeline import process_v2
             return process_v2(path)

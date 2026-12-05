@@ -10,12 +10,12 @@ from config import ASR_URL, CACHE, DATA, file_key
 
 def _post(name, data):
     """Wysyla WAV (bajty) do API ASR z ograniczona liczba ponowien."""
-    for attempt in range(3):
+    for attempt in range(4):   # wspolne API bywa przeciazone: 429/502/503/504 -> ponow z przerwa
         r = requests.post(ASR_URL, files={"file": (name, data, "audio/wav")},
                           data={"audio_mode": "raw", "language": "en"}, timeout=120)
-        if r.status_code not in (429, 503) or attempt == 2:
+        if r.status_code not in (429, 502, 503, 504) or attempt == 3:
             break
-        time.sleep(5 * (attempt + 1))
+        time.sleep(3 * 2 ** attempt)
     r.raise_for_status()
     return r.json()
 
