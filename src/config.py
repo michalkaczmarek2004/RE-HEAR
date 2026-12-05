@@ -1,4 +1,5 @@
 import hashlib
+import json
 import os
 import warnings
 
@@ -55,7 +56,7 @@ SEPARATORS = {
 SEPARATION_REPO = SEPARATORS[2]["repo"]
 SEPARATION_DIR = SEPARATORS[2]["dir"]
 ALIGN_DIR = ROOT / "models" / "wav2vec2-align"
-PIPELINE_VERSION = "v2.2"   # zmiana wersji = ponowne przeliczenie wynikow (nie ASR)
+PIPELINE_VERSION = "v2.3"   # oddzielne strumienie, cache sygnalu, profile po separacji
 ASR_CACHE_TAG = "v2.0"      # klucz zapamietanych odpowiedzi ASR fragmentow (nie zmieniac bez potrzeby)
 ASR_PARALLEL = 2            # jednoczesne zapytania do wspolnego API ASR
 
@@ -63,8 +64,24 @@ ASR_PARALLEL = 2            # jednoczesne zapytania do wspolnego API ASR
 MIN_MARGIN = 0.10   # min. roznica podobienstwa ECAPA, ponizej: "mowca nieustalony"
 LEAK_LEVEL = 0.30   # sciezka ciszej niz 30% najglosniejszej w fragmencie = mozliwy przeciek
 DENOISE = os.getenv("REHEAR_DENOISE", "none")         # none | mix | tracks (eksperymentalne)
+HIGHPASS_HZ = float(os.getenv("REHEAR_HIGHPASS_HZ", "0"))  # 0 = oryginal; np. 80 do porownania
+MIN_VOICE_SIM = 0.25  # ponizej: nieustalony; 0.25-0.45: przypisanie wstepne, nie prawdopodobienstwo
+EXPERIMENTAL_ROUTING = os.getenv("REHEAR_EXPERIMENTAL_ROUTING", "0") == "1"
 
 # Zapasowy ECAPA (gdy brak pyannote): im mniejszy prog, tym wiecej wykrytych mowcow
 SPEAKER_THRESHOLD = 0.70
 # Grupa glosu z mniejsza laczna iloscia mowy nie jest liczona jako osobny mowca
 MIN_SPEAKER_SEC = 3.0
+
+
+def pipeline_signature():
+    """Code and effective settings invalidate disk/UI caches together."""
+    settings = {"version": PIPELINE_VERSION, "diarizer": DIARIZER, "threshold": NEMOTRON_THRESHOLD,
+                "denoise": DENOISE, "highpass": HIGHPASS_HZ, "margin": MIN_MARGIN,
+                "voice_similarity": MIN_VOICE_SIM, "leak": LEAK_LEVEL, "asr": ASR_URL,
+                "experimental_routing": EXPERIMENTAL_ROUTING}
+    digest = hashlib.sha256(json.dumps(settings, sort_keys=True).encode())
+    for path in sorted((ROOT / "src").glob("*.py")):
+        digest.update(path.name.encode())
+        digest.update(path.read_bytes())
+    return digest.hexdigest()[:16]

@@ -35,25 +35,45 @@ Model: pyannote speaker-diarization-community-1 (pyannoteAI / pyannote.audio), l
 
 Adresy API sa tymczasowe i ustawia sie je w src/config.py.
 
-## Jak dziala (algorytm v2.1, src/pipeline.py)
+## Jak dziala (algorytm v2.3, src/pipeline.py)
+Domyslnie dziala tryb stabilny (`REHEAR_EXPERIMENTAL_ROUTING=0`). Zachowuje przetwarzanie
+sygnalu z v2.2, a poprawia rozdzielenie nieustalonych strumieni, cache, diagnostyke i cytaty.
+Nowe heurystyki akustyczne nie poprawily ogolnego wyniku na szesciu klipach, dlatego nie
+sa domyslnie wlaczone. Testuje sie je przez `REHEAR_EXPERIMENTAL_ROUTING=1`.
 1. Diaryzacja: Nemotron-3-Diarization (do 8 mowcow, wiele glosow naraz) - `run.bat` przy pierwszym
    uruchomieniu sam pobiera model (~400 MB) i tworzy srodowisko `.venv-nemotron`; dziala lokalnie na CPU.
    Prog aktywnosci 0.25 z konfiguracji modelu. Gdy Nemotron niedostepny: pyannote Community-1
    (maks. 2 glosy naraz) i ostrzezenie. Wybor: `set REHEAR_DIARIZER=pyannote` przed `run.bat`.
-2. ECAPA: profil glosu kazdej osoby z fragmentow, w ktorych mowi sama.
+2. ECAPA: profile glosu na podstawie diaryzacji. W trybie eksperymentalnym, gdy brakuje jednego profilu, mozliwe jest jego
+   wstepne odzyskanie z co najmniej dwoch rozlacznych, zgodnych fragmentow po separacji,
+   z rozpoznanymi partnerami i kontrola przecieku. To agregacja cech podczas inferencji,
+   nie uczenie wag. Takie przypisania pozostaja oznaczone jako niepewne.
 3. Separacja: 2 glosy - SepFormer WHAMR 16 kHz, 3 glosy - SepFormer WSJ0-3Mix (8 kHz).
    4+ glosow naraz: fragment jawnie oznaczony jako nierozwiazany (brak sprawdzonego modelu).
    Sciezki przypisywane do profili przez wszystkie permutacje; za malo dowodow -> mowca "?".
    Sciezki zachowuja wzgledna glosnosc (cicha sciezka nie jest podglasniana).
 4. ASR fragmentow i sciezek + wyrownanie slow (wav2vec2); czas "wyrownany" lub "szacowany".
-5. Wspolna os czasu, rownoczesne wypowiedzi zachowane. Przeciek miedzy sciezkami i typowe
-   halucynacje ASR na cichych sciezkach sa usuwane i pokazane w "Diagnostyka" (nic nie znika po cichu).
+5. Wspolna os czasu zachowuje rownoczesne wypowiedzi, rowniez nakladanie ponizej 0.3 s.
+   Tak krotkie nakladanie pozostaje w diagnostyce; ASR dostaje otaczajaca wypowiedz,
+   a przypisanie slow w tym miejscu jest oznaczane jako niepewne. Tryb eksperymentalny
+   dodatkowo wyklucza takie probki z profili solo i pozostawia mowce jako nieustalonego.
+   Nieustalone sciezki maja oddzielne etykiety `? [U1]`, `? [U2]`; nie oznaczaja nowych,
+   potwierdzonych osob i nie sa laczone w jedno zdanie. Domyslny filtr przeciekow i typowych
+   halucynacji zachowuje zachowanie v2.2. Usuniete kandydaty sa dostepne w `dropped`,
+   z jawnym opisem, ze decyzja byla heurystyka. Tryb eksperymentalny zachowuje cichy tekst
+   i usuwa duplikat dopiero przy zgodnym tekscie oraz korelacji obu sygnalow >= 0.9.
+6. Cache ASR zalezy od rzeczywistych bajtow WAV wysylanych do serwera i ustawien ASR.
+   Cache wyniku zalezy od kodu, ustawien i diaryzacji. Niekompletne wyniki nie sa zapamietywane
+   jako gotowe. Wyszukiwanie cytatow korzysta z czasow slow i oddzielnych strumieni glosu.
 
-Diagnostyka w aplikacji i w wynikach (`cache/*.v2.1.*.json`, pole `stages`): nazwy i wersje modeli,
+Diagnostyka w aplikacji i w wynikach (`cache/*.v2.3.*.json`, pole `stages`): nazwy i wersje modeli,
 parametry, bledy etapow, ostrzezenia (np. limit glosow naraz diaryzatora, osoby bez profilu glosu).
 
 ## Testy i porownanie
 - `python tests/test_pipeline_units.py` - testy wykrytych bledow (bez modeli i bez API),
+- `python -u tests/verify_v23.py` - pelny przeplyw na szesciu klipach przez ASR organizatora;
+  zapis wynikow i porownania z v2.2 do `results/verification_v23.json`. WER w porzadku czasu
+  slow ma ograniczenia dla mowy rownoczesnej; trzeba sprawdzac tez przypisanie i odsluch.
 - `pobierz_modele.bat`, potem `uruchom_porownanie.bat` -> `results/porownanie.md`
   (pyannote vs Nemotron, wersja prosta vs v2.1, wyniki dla 1 / 2 / 3+ glosow naraz),
 - `python tests/diagnose_v2.py`, `python tests/compare_gt.py`, `python tests/experiment_denoise.py`.
@@ -66,12 +86,21 @@ Uwaga: Nemotron byl trenowany m.in. na AMI (czesci train/dev); nasze klipy sa z 
 ## Ograniczenia
 - pyannote pomija osoby mowiace tylko krotkie wtracenia (np. "hmm") i laczy podobne glosy:
   w klipach 2 i 4 wykrywa 2 osoby zamiast 4
-- separacja nie odzyskuje wszystkich wypowiedzi; model jest dwuglosowy
+- separacja nie odzyskuje wszystkich wypowiedzi; dostepne modele obsluguja 2 i 3 zrodla,
+  a 4 glosy mowiace jednoczesnie pozostaja nierozwiazane
 - gdy pyannote polaczy dwie osoby w jedna, separacja tego nie naprawi
 - wyrownanie slow dziala dla angielskiego; dla innych jezykow czas jest szacowany
 - wiele zapytan do wspolnego API ASR (kilkadziesiat na klip przy duzym nakladaniu)
-- czasy pochodza z segmentow ASR i sa przyblizone
-- liczba mowcow zalezy od SPEAKER_THRESHOLD i MIN_SPEAKER_SEC (src/config.py); osoby mowiace
+- czasy slow pochodza z forced alignment; awaryjnie sa szacowane i oznaczane jako niepewne
+- w zapasowym trybie ECAPA liczba mowcow zalezy od SPEAKER_THRESHOLD i MIN_SPEAKER_SEC; osoby mowiace
   lacznie ponizej 3 s sa dolaczane do innego mowcy (oznaczone jako niepewne)
 - brak treningu i dostrajania wag
 - strojenie progu na 6 publicznych klipach moze zawyzac wynik
+
+Opcjonalnie `REHEAR_HIGHPASS_HZ=80` wlacza filtr dolnych zaklocen przed diaryzacja i separacja.
+Domyslnie filtr i odszumianie sa wylaczone: poprawa energii szumu nie gwarantuje poprawy ASR
+ani zachowania cichego rozmowcy. Filtr nie nadpisuje oryginalnego nagrania. Po zmianie kodu
+lub zmiennych srodowiskowych zatrzymaj aplikacje i uruchom ponownie `run.bat`.
+Progi podobienstwa ECAPA sa heurystykami, nie skalibrowanym prawdopodobienstwem identyfikacji.
+Ocena jednoznacznosci przypisania dotyczy kazdej sciezki osobno: niejasna para glosow
+nie odbiera etykiety trzeciemu, wyraznie rozpoznanemu rozmowcy (tryb eksperymentalny).

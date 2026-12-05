@@ -2,7 +2,7 @@ import threading
 
 import streamlit as st
 
-from config import CACHE, DATA, file_key
+from config import CACHE, DATA, file_key, pipeline_signature
 from merge import process
 from qa import ask, find_quote, report
 
@@ -17,15 +17,18 @@ class Store:
         self.guard = threading.Lock()
 
     def get(self, path):
-        key = (str(path), file_key(path))
+        key = (str(path), file_key(path), pipeline_signature())
         with self.guard:
             lock = self.locks.setdefault(key, threading.Lock())
         with lock:
             if key not in self.results:
                 self.status[path.name] = "w toku"
                 try:
-                    self.results[key] = process(path)
-                    self.status[path.name] = "gotowe"
+                    result = process(path)
+                    if not result.get("incomplete"):
+                        self.results[key] = result
+                    self.status[path.name] = "niekompletne — ponów" if result.get("incomplete") else "gotowe"
+                    return result
                 except Exception as e:  # np. API ASR niedostepne
                     self.status[path.name] = f"błąd: {e}"
                     raise
@@ -33,12 +36,12 @@ class Store:
 
 
 @st.cache_resource(show_spinner=False)
-def store():
+def store(signature):
     return Store()
 
 
 @st.cache_resource(show_spinner=False)
-def start_background(_store, names):
+def start_background(_store, names, signature):
     """Po starcie przetwarza w tle wszystkie nagrania z data/audio."""
     def work():
         for name in names:
@@ -53,9 +56,10 @@ def start_background(_store, names):
     return thread
 
 
-S = store()
+signature = pipeline_signature()
+S = store(signature)
 files = {p.name: p for p in sorted((DATA / "audio").glob("*.wav"))}
-start_background(S, tuple(files))
+start_background(S, tuple(files), signature)
 
 st.title("RE:HEAR")
 upload = st.sidebar.file_uploader("Własny WAV (16 kHz)", type="wav")
@@ -82,11 +86,12 @@ def status_panel():
 with st.sidebar:
     status_panel()
 
-if st.session_state.get("path") != str(path):
+session_key = (str(path), file_key(path), signature)
+if st.session_state.get("path") != session_key:
     for k in list(st.session_state):
         if k != "path":
             del st.session_state[k]
-    st.session_state.path = str(path)
+    st.session_state.path = session_key
 
 st.audio(str(path))
 try:
@@ -115,6 +120,7 @@ if res.get("unit_seconds"):
     us = res["unit_seconds"]
     st.caption(f"Mowa jednej osoby {us.get('solo', 0)} s | 2 głosy naraz (separacja) "
                f"{us.get('sep2', us.get('pair', 0))} s | 3 głosy (separacja) {us.get('sep3', 0)} s | "
+               f"krótkie nakładanie bez pewnego przypisania {us.get('short_overlap', 0)} s | "
                f"nierozwiązane {us.get('unresolved', 0)} s | zapytań ASR: {res['asr_requests']} | "
                f"słowa z nieustalonym mówcą: {res.get('unknown_words', 0)}")
 
@@ -124,7 +130,10 @@ st.dataframe(
       "Słowa": s["words"]} for s in res["speakers"]],
     hide_index=True)
 if any(s["words"] == 0 for s in res["speakers"]):
-    st.caption("Mówca bez słów: słychać go (np. krótkie wtrącenie), ale ASR nie rozpoznał tekstu.")
+    st.caption("Mówca bez przypisanych słów: diaryzacja wykryła aktywność, ale tekstu nie rozpoznano "
+               "lub nie udało się wiarygodnie przypisać go do tej osoby.")
+if res.get("unknown_words"):
+    st.caption("? [U…] oznacza oddzielną nieustaloną ścieżkę, nie potwierdzoną nową osobę.")
 
 
 def play(start, end):
@@ -135,7 +144,8 @@ tab1, tab2, tab3, tab4 = st.tabs(["Transkrypcja", "Znajdź cytat", "Pytanie", "R
 with tab1:
     c1, c2 = st.columns([3, 1])
     search = c1.text_input("Szukaj w tekście")
-    who = c2.selectbox("Mówca", ["wszyscy"] + [s["speaker"] for s in res["speakers"]])
+    who = c2.selectbox("Mówca", ["wszyscy"] + [s["speaker"] for s in res["speakers"]]
+                      + (["?"] if res.get("unknown_words") else []))
     n_unc = sum(s["uncertain"] for s in segs)
     st.caption(f"{len(segs)} wypowiedzi, niepewnych: {n_unc} (⚠️ — sprawdź odsłuchem)")
     for i, s in enumerate(segs):
@@ -143,7 +153,7 @@ with tab1:
             flag = f" ⚠️ {s['reason']}" if s["uncertain"] else ""
             if s.get("overlap_with"):
                 flag = f" ⟂ równocześnie z {', '.join(s['overlap_with'])}" + flag
-            with st.expander(f"#{i} [{s['start']}-{s['end']} s] {s['speaker']}: {s['text']}{flag}"):
+            with st.expander(f"#{i} [{s['start']}-{s['end']} s] {s.get('speaker_label', s['speaker'])}: {s['text']}{flag}"):
                 play(s["start"], s["end"])
 with tab2:
     quote = st.text_input("Cytat")
